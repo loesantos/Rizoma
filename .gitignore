@@ -1,0 +1,31 @@
+# Compilação
+build/
+rizoma
+rizoma08
+__pycache__/
+*.pyc
+.venv/
+
+# Dados e resultados de treino (grandes; o README explica como gerar)
+data/
+runs/
+*.pt
+
+# Redes: só as que o motor usa por padrão vão no repositório
+*.nnue
+!rizoma.nnue
+# rizoma.strat (o estrategista) não é ignorado e vai junto
+
+# Artigo: fica fora até a submissão (apague esta linha para publicá-lo)
+paper/
+
+# Arquivos auxiliares do LaTeX, caso o artigo entre depois
+*.aux
+*.log
+*.out
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.synctex.gz
+*.toc
