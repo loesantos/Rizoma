@@ -1,32 +1,41 @@
 # Rizoma
 
-Motor de xadrez com redes neurais, de código aberto, feito para jogar bem num laptop.
+*[Versão em português: LEIAME.md](LEIAME.md)*
 
-O nome vem do rizoma de Deleuze e Guattari: uma estrutura em que qualquer ponto se
-liga a qualquer outro. A ideia central do projeto é uma rede em que cada camada lê de
-todas as anteriores, a informação se propaga pelo tabuleiro ao longo das linhas de
-movimento das peças, e a rede decide quanto pensar em cada posição.
+An open-source chess engine with neural networks, built to play well on a laptop.
 
-## Estado atual: F1 e F2 concluídas, F3 em andamento
+The name comes from Deleuze and Guattari's rhizome, a structure in which any point can connect
+to any other. The central idea of the project is a network in which information propagates
+across the board along the lines on which the pieces move, every layer can read from all the
+previous ones, and the network decides how long to think about each position.
 
-- **Núcleo (F0):** bitboards com magic bitboards; gerador de lances validado por perft
-  (20 posições de referência) e comparado com o python-chess; busca alfa-beta (PVS) com
-  aprofundamento iterativo, janela de aspiração, quiescência, tabela de transposição,
-  lance nulo, LMR, killers e histórico; protocolo UCI.
-- **NNUE (F1):** rede 768 → 256 ou 512 (×2 perspectivas) → 1, com acumulador atualizado
-  lance a lance e pesos inteiros. O motor carrega `rizoma.nnue` da própria pasta, se
-  existir; senão usa a avaliação clássica. A primeira rede venceu a avaliação clássica por
-  +37 =1 −2 e o Stockfish 16 com `UCI_Elo` 2600 por 82,5% dos pontos (200 ms por lance).
-- **Dados e treino:** conversor da base de avaliações do Lichess e treinador em PyTorch.
-- **Estrategista (F2):** modelos experimentais em `train/f2/` (ver seção própria). O vencedor,
-  com blocos de escoamento e de atenção alternados (SASASA), acerta o melhor lance em 43%
-  das posições de validação, contra 33% do transformer de mesmo custo.
-- **Dois cérebros (F3):** o motor carrega `rizoma.strat` (o estrategista) da própria pasta e
-  usa sua política para ordenar os lances da raiz (cerca de 3,5 ms por avaliação, com AVX2).
+**Reproducing the paper:** see [REPRODUCING.md](REPRODUCING.md), which maps every table and
+figure to the command that produces it and to the CSV file with its numbers.
 
-## Baixar e compilar
+Code comments and some command-line values (for example `--stream-variant sem_porta`) are in
+Portuguese; the meaning of each value is given below and in `--help`.
 
-Requer git e g++ (ou clang++) com C++17.
+## Current status: phases F1 and F2 done, F3 in progress
+
+- **Core (F0):** bitboards with magic bitboards; move generator validated by perft
+  (20 reference positions) and against python-chess; alpha-beta search (PVS) with iterative
+  deepening, aspiration windows, quiescence search, transposition table, null move, LMR,
+  killers and history; UCI protocol.
+- **NNUE (F1):** a 768 → 256 or 512 (×2 perspectives) → 1 network, with a move-by-move
+  incremental accumulator and integer weights. The engine loads `rizoma.nnue` from its own
+  folder if present, otherwise it uses the classical evaluation. The first network beat the
+  classical evaluation by +37 =1 −2 and Stockfish 16 at `UCI_Elo` 2600 with 82.5% of the
+  points (200 ms per move).
+- **Data and training:** a converter for the Lichess evaluation database and a PyTorch trainer.
+- **Strategist (F2):** experimental models in `train/f2/` (see the section below). The winner,
+  alternating streaming and attention blocks (SASASA), predicts the best move in 43% of the
+  validation positions at 1500 TFLOP, against 33% for a transformer of the same cost.
+- **Two brains (F3):** the engine loads `rizoma.strat` (the strategist) from its own folder and
+  uses its policy to order the root moves (about 3.5 ms per evaluation, with AVX2).
+
+## Download and build
+
+Requires git and g++ (or clang++) with C++17.
 
 ```bash
 git clone https://github.com/loesantos/Rizoma.git
@@ -34,20 +43,21 @@ cd Rizoma
 g++ -std=c++17 -O3 -march=native -pthread src/*.cpp -o rizoma
 ```
 
-O repositório já traz a rede de avaliação (`rizoma.nnue`) e o estrategista (`rizoma.strat`),
-que o motor carrega da própria pasta. O executável fica otimizado para o processador desta
-máquina; para levá-lo a outro computador, compile lá. Os dados e os modelos de treino não
-estão no repositório; as seções de treino abaixo explicam como gerá-los.
+The repository includes the evaluation network (`rizoma.nnue`) and the strategist
+(`rizoma.strat`), which the engine loads from its own folder. The executable is optimised for
+the processor of the machine that builds it; to use it on another computer, build it there.
+Training data and training checkpoints are not in the repository; the training sections below
+explain how to produce them.
 
-## Jogar no PiChess
+## Playing in PiChess
 
-O [PiChess](https://github.com/loesantos/PiChess) é uma interface simples, no navegador,
-para jogar contra o Rizoma, contra o [Conexo](https://github.com/loesantos/Conexo) (outro motor
-do mesmo autor) ou ver os dois jogarem entre si. Ele detecta os motores sozinho quando as
-pastas são vizinhas:
+[PiChess](https://github.com/loesantos/PiChess) is a simple browser interface for playing
+against Rizoma, against [Conexo](https://github.com/loesantos/Conexo) (another engine by the
+same author), or for watching the two play each other. It finds the engines by itself when
+the folders sit side by side:
 
 ```bash
-mkdir xadrez && cd xadrez
+mkdir chess && cd chess
 git clone https://github.com/loesantos/PiChess.git
 git clone https://github.com/loesantos/Rizoma.git
 git clone https://github.com/loesantos/Conexo.git
@@ -56,85 +66,84 @@ git clone https://github.com/loesantos/Conexo.git
 python3 PiChess/pichess.py
 ```
 
-Em outra interface UCI, informe o caminho do executável `rizoma`.
+In any other UCI interface, give the path of the `rizoma` executable.
 
-Opções UCI: `Hash` (MB), `EvalFile` (arquivo da rede; `none` = avaliação clássica).
+UCI options: `Hash` (MB), `EvalFile` (network file; `none` = classical evaluation).
 
-`MultiPV` (1 a 16, padrão 1) mostra as melhores variantes, cada uma numa linha
-`info ... multipv k`: a cada profundidade, a variante k é buscada sem os lances que já
-encabeçam as variantes anteriores. É o que a análise do PiChess usa. Com o padrão 1 a busca é
-idêntica à de antes (mesmos nós e mesmo lance); com mais variantes, cada profundidade custa mais,
-então não convém usá-la para jogar.
+`MultiPV` (1 to 16, default 1) shows the best lines, each on an `info ... multipv k` line: at
+every depth, line k is searched without the moves that head the previous lines. PiChess uses
+it for analysis. With the default of 1 the search is identical to the single-line search (same
+nodes, same move); with more lines each depth costs more, so it is not meant for play.
 
-## Treinar a rede (fase F1)
+## Training the network (phase F1)
 
-Os comandos abaixo rodam dentro da pasta Rizoma. O treino usa o ambiente Python em
-`.venv` com PyTorch 2.14 + CUDA 12.6 (a última versão com suporte pronto à MX130).
+The commands below run inside the Rizoma folder. Training uses the Python environment in
+`.venv` with PyTorch 2.14 + CUDA 12.6 (the last version with ready support for the MX130).
 
-**1. Converter a base do Lichess** (`lichess_db_eval.jsonl.zst` em `data/`):
+**1. Convert the Lichess database** (`lichess_db_eval.jsonl.zst` in `data/`):
 
 ```bash
-sudo apt install zstd          # se ainda não estiver instalado
+sudo apt install zstd          # if not installed yet
 zstd -dc data/lichess_db_eval.jsonl.zst | ./rizoma convert data/lichess.bin --max 100000000
 ```
 
-Cada posição ocupa 32 bytes: 100 milhões de posições dão 3,2 GB, e durante a conversão
-é preciso outro tanto livre para os arquivos temporários do embaralhamento. Sem `--max`,
-o conversor usa a base inteira. Outras opções: `--min-depth D` (padrão 16).
-O relatório final confirma de que lado são as avaliações (deve dizer "OK").
+Each position takes 32 bytes: 100 million positions take 3.2 GB, and the conversion needs as
+much free space again for the temporary files of the shuffle. Without `--max`, the converter
+uses the whole database. Other option: `--min-depth D` (default 16). The final report confirms
+from which side the evaluations are given (it should say "OK").
 
-Para testar o caminho todo antes da base real:
-`python tests/make_fake_lichess.py 200000 > data/fake.jsonl` e
+To test the whole pipeline before using the real database:
+`python tests/make_fake_lichess.py 200000 > data/fake.jsonl` and
 `./rizoma convert data/fake.bin < data/fake.jsonl`.
 
-**2. Treinar:**
+**2. Train:**
 
 ```bash
 source .venv/bin/activate
 python train/train.py data/lichess.bin --out runs/f1 --epochs 20 --epoch-size 20000000
 ```
 
-A cada época o treinador mostra a perda e a velocidade, e grava `runs/f1/ultimo.pt`
-e `runs/f1/rizoma.nnue`. Pode interromper com Ctrl+C e continuar com
-`--resume runs/f1/ultimo.pt`. Sem GPU disponível, use `--device cpu`.
-Para uma rede maior: `--hidden 512` ou `--hidden 768` (múltiplo de 32, até 1024; o motor lê o
-tamanho do arquivo da rede).
+After each epoch the trainer prints the loss and speed and writes `runs/f1/ultimo.pt` (latest
+checkpoint) and `runs/f1/rizoma.nnue`. It can be stopped with Ctrl+C and resumed with
+`--resume runs/f1/ultimo.pt`. Without a GPU, use `--device cpu`.
+For a larger network: `--hidden 512` or `--hidden 768` (a multiple of 32, up to 1024; the
+engine reads the size from the network file).
 
-**3. Conferir e usar a rede:**
+**3. Check and install the network:**
 
 ```bash
-python tests/check_nnue.py ./rizoma runs/f1/ultimo.pt   # motor e PyTorch devem concordar
-python train/export.py runs/f1/ultimo.pt rizoma.nnue     # o motor passa a usar a rede
+python tests/check_nnue.py ./rizoma runs/f1/ultimo.pt   # engine and PyTorch must agree
+python train/export.py runs/f1/ultimo.pt rizoma.nnue     # the engine now uses the network
 ```
 
-**4. Medir:**
+**4. Measure:**
 
 ```bash
-# NNUE contra a avaliação clássica (o portão da F1)
+# NNUE against the classical evaluation (the F1 gate)
 python tests/selfplay.py ./rizoma ./rizoma --opt-b EvalFile=none --games 200 --movetime 100
 
-# Contra o Stockfish limitado por Elo
+# against Stockfish limited by Elo
 python tests/selfplay.py ./rizoma /usr/games/stockfish --games 60 --movetime 200 \
     --opt-b UCI_LimitStrength=true --opt-b UCI_Elo=1800
 ```
 
-## Fase F2: o estrategista Rizoma (experimentos)
+## Phase F2: the Rizoma strategist (experiments)
 
-Os modelos ficam em `train/f2/models.py`. Sem nenhuma opção, é um transformer de referência
-(64 fichas, uma por casa); cada pilar do Rizoma pode ser ligado à parte:
+The models are in `train/f2/models.py`. With no option, the model is a reference transformer
+(64 tokens, one per square); each idea of the project can be switched on separately:
 
-| Opção | Pilar | Hipótese |
+| Option | Idea | Hypothesis |
 | --- | --- | --- |
-| `--stream` | Propagação geométrica: populações que escoam pelos raios, bloqueadas pelas peças | H1 |
-| `--dense` | Conexões rizomáticas: cada bloco lê uma mistura dinâmica dos anteriores | H2 |
-| `--recurrent` | Núcleo recorrente, com o número de iterações T escolhido na avaliação | H3 |
+| `--stream` | Geometric propagation: populations that stream along the rays, blocked by pieces | H1 |
+| `--dense` | Rhizomatic connections: each block reads a dynamic mixture of all previous ones | H2 |
+| `--recurrent` | Recurrent core, with the number of iterations T chosen at evaluation | H3 |
 
-Todos aprendem valor e política (o melhor lance). Para comparar com justiça, cada execução
-recebe o mesmo orçamento de computação (`--budget`, em TFLOP de treino), não o mesmo número
-de passos. Os resultados vão para `runs/f2/resultados.csv`.
+All models learn a value and a policy (the best move). For a fair comparison, every run gets
+the same compute budget (`--budget`, in training TFLOP), not the same number of steps. Results
+are appended to `runs/f2/resultados.csv`.
 
 ```bash
-# dados com o melhor lance de cada posição (inclui xeques e lances táticos)
+# data with the best move of each position (keeps checks and tactical moves)
 zstd -dc data/lichess_db_eval.jsonl.zst | ./rizoma convert data/f2.bin --keep-tactical --max 30000000
 
 python train/f2/train_f2.py data/f2.bin --budget 300
@@ -144,220 +153,223 @@ python train/f2/train_f2.py data/f2.bin --budget 300 --recurrent --eval-T 2 4 8 
 python train/f2/train_f2.py data/f2.bin --budget 300 --stream --dense --recurrent --eval-T 2 4 8 16
 ```
 
-Opções úteis: `--mask` restringe a política aos lances possíveis (pseudo-legais), no treino e
-na avaliação; `--layout` define a sequência de blocos (`S` = escoamento, `A` = atenção, por
-exemplo `SSASSA`); `--seed` muda a semente.
+Useful options: `--mask` restricts the policy to the moves allowed by the board geometry (see
+the paper for the exact rule); `--layout` sets the sequence of blocks (`S` = streaming,
+`A` = attention, for example `SSASSA`); `--seed` changes the seed.
 
-Para deixar uma série de experimentos rodando sozinha (umas 7 horas na MX130):
+To leave a series of experiments running unattended (about 7 hours on the MX130):
 
 ```bash
 python train/f2/fila.py data/f2.bin
 ```
 
-A fila registra o andamento em `runs/f2/fila.log`, segue em frente se um experimento falhar,
-pula os já concluídos (dá para interromper e retomar) e escolhe sozinha, para o treino longo
-do fim, a proporção de blocos que se saiu melhor nos testes curtos.
+The queue (`fila` = queue) logs its progress to `runs/f2/fila.log`, moves on if an experiment
+fails, skips experiments already finished (so it can be stopped and resumed) and, for the long
+run at the end, picks the block layout that did best in the short runs.
 
-Extensões da colisão do escoamento (`--collision`, uma ou mais): `reflexao` (bounce-back
-parcial, do Conexo: a fração bloqueada de um raio volta pela direção oposta; com 7 passos, só
-ecos de peças a até 3 casas voltam a tempo), `opostos` (produto do que chega por direções
-opostas, também do Conexo) e `propria` (cada raio multiplicado por uma projeção do conteúdo da
-própria casa). Sem a opção, a rede é idêntica à de antes. A fila `colisao` testa as três, uma
-por vez, em duas sementes (umas 5 horas):
+Extensions of the streaming collision (`--collision`, one or more): `reflexao` (partial
+bounce-back: the blocked fraction of a ray returns along the opposite direction; with 7 steps,
+only echoes from pieces up to 3 squares away return in time), `opostos` (product of what
+arrives from opposite directions) and `propria` (each ray multiplied by a projection of the
+square's own content). Without the option, the network is unchanged. The `colisao` queue tests
+the three, one at a time, with two seeds (about 5 hours):
 
 ```bash
 python train/f2/fila.py data/f2.bin colisao
 ```
 
-Redes com essas extensões ainda não podem ser exportadas para o motor.
+Networks with these extensions cannot yet be exported to the engine.
 
-Para o artigo, a fila `referencias` (umas 4 horas) mede o que cada ingrediente do escoamento
-contribui e compara com referências externas, todas com máscara e 300 TFLOP:
-`--stream-variant sem_porta | ortogonal | sem_cavalo` (sem bloqueio, só linhas e colunas, sem
-cavalos), `--attn-bias dinamico` (transformer com viés de atenção gerado da posição, como o
-smolgen/GAB), `--trunk resnet` (torre convolucional no estilo AlphaZero) e `--attack-maps`
-(transformer que recebe os mapas de ataque exatos, ou seja, a geometria pronta).
+For the paper, the `referencias` queue (about 4 hours) measures what each ingredient of
+streaming contributes and compares with external baselines, all with the mask and 300 TFLOP:
+`--stream-variant sem_porta | ortogonal | sem_cavalo` (no blocking, ranks and files only, no
+knight jumps), `--attn-bias dinamico` (transformer with an attention bias generated from the
+position, as in smolgen/GAB), `--trunk resnet` (AlphaZero-style convolutional tower) and
+`--attack-maps` (transformer given the exact attack maps, that is, the geometry ready-made).
 
 ```bash
 python train/f2/fila.py data/f2.bin referencias
 ```
 
-`tests/test_stream.py` confere que a propagação geométrica reproduz exatamente as casas
-atacadas por torres, bispos e damas; `tests/test_mask.py` confere a máscara de lances contra
-o python-chess.
+`tests/test_stream.py` checks that geometric propagation reproduces exactly the squares
+attacked by rooks, bishops and queens; `tests/test_mask.py` checks the move mask against
+python-chess.
 
-## Fase F3: o estrategista dentro do motor
+## Phase F3: the strategist inside the engine
 
-O estrategista treinado na F2 roda em C++ (`src/strategist.*`, float32, uma posição por vez).
-Para gerar o arquivo e conferir que o C++ dá o mesmo resultado que o PyTorch:
+The strategist trained in F2 runs in C++ (`src/strategist.*`, float32, one position at a time).
+To export it and check that C++ gives the same result as PyTorch:
 
 ```bash
 python train/f2/export_f2.py runs/f2/escoamento_melhor_mascara_1500.pt rizoma.strat
 python tests/check_strategist.py runs/f2/escoamento_melhor_mascara_1500.pt
 ```
 
-Opções UCI:
+UCI options:
 
-| Opção | Padrão | O que faz |
+| Option | Default | What it does |
 | --- | --- | --- |
-| `StrategistFile` | `rizoma.strat` | Arquivo do estrategista (`none` desliga) |
-| `Strategist` | `true` | Ordena os lances da raiz pela política do estrategista |
-| `StrategistLMR` | `false` | Reduz menos, na raiz, os lances que ele prefere, e mais os que ele descarta |
-| `StrategistTime` | `false` | Com relógio: pensa menos quando busca e estrategista concordam (com o lance estável), e mais quando a busca insiste num lance que ele descarta |
-| `StrategistPly` | `0` | Também ordena os nós da linha principal até essa distância da raiz, com no máximo ~10% do tempo planejado |
+| `StrategistFile` | `rizoma.strat` | Strategist file (`none` switches it off) |
+| `Strategist` | `true` | Orders the root moves by the strategist's policy |
+| `StrategistLMR` | `false` | At the root, reduces the moves it prefers less, and those it rejects more |
+| `StrategistTime` | `false` | With a clock: thinks less when search and strategist agree (on a stable move), more when the search insists on a move it rejects |
+| `StrategistPly` | `0` | Also orders the nodes of the principal variation up to this distance from the root, with at most ~10% of the planned time |
 
 ```bash
-# com e sem o estrategista, mesmo tempo por lance (o custo dele entra na conta)
+# with and without the strategist, same time per move (its cost is included)
 python tests/selfplay.py ./rizoma ./rizoma --opt-b Strategist=false --movetime 200 --games 200
 
-# contra o Stockfish com força total e nós fixos (limite próprio para o motor B)
+# against full-strength Stockfish at fixed nodes (separate limit for engine B)
 python tests/selfplay.py ./rizoma <stockfish> --movetime 200 --nodes-b 20000 --games 200
 
-# tempo guiado pelo estrategista: precisa de relógio (com tempo fixo por lance não há o que economizar)
+# strategist-guided time: needs a clock (with fixed time per move there is nothing to save)
 python tests/selfplay.py ./rizoma ./rizoma --opt-a StrategistTime=true --tc 10+0.1 --games 200
 
-# estrategista também nos nós da linha principal, até 3 meios-lances abaixo da raiz
+# strategist also at the nodes of the principal variation, up to 3 plies below the root
 python tests/selfplay.py ./rizoma ./rizoma --opt-a StrategistPly=3 --movetime 200 --games 200
 ```
 
-Resultados até agora (200 partidas, tempo igual): ordenar a raiz pelo estrategista vale +30 Elo
-(intervalo de 95%: −6 a +66).
+Ordering the root by the strategist gained +30 Elo in self-play (200 games, equal time; 95%
+interval −6 to +66) and the same +30 against Stockfish 16 (400 games; −7 to +68).
 
-### Passo 3: o estrategista corrige a saída do NNUE (hipótese H4)
+### Step 3: the strategist corrects the NNUE output (hypothesis H4)
 
-A cada lance, o estrategista resume a raiz num vetor de contexto, e uma rede pequena transforma
-esse contexto numa correção de posto baixo para os pesos de saída do NNUE. Essa camada
-corrigida vale para todas as folhas daquela busca. Custa uma avaliação do estrategista por
-lance; o acumulador do NNUE não muda. Há uma correção para as posições em que joga o lado da
-raiz e outra para as do adversário.
+At every move, the strategist summarises the root into a context vector, and a small network
+turns that context into a low-rank correction of the NNUE output weights. The corrected layer
+is used for every leaf of that search. It costs one strategist evaluation per move; the NNUE
+accumulator does not change. There is one correction for positions where the root side is to
+move and another for the opponent's.
 
-Dados: ao longo da variante principal de uma busca profunda a avaliação não muda, então as
-posições quietas de 1 a 8 meios-lances adiante recebem a avaliação da raiz.
+Data: along the principal variation of a deep search the evaluation does not change, so the
+quiet positions 1 to 8 plies ahead receive the root's evaluation.
 
-Primeira tentativa (uma variante por raiz): o erro de validação caiu 14% com o contexto contra
-4% da correção fixa, mas no jogo perdeu (−31 Elo contra a correção fixa). Como todas as
-posições de uma raiz tinham o mesmo alvo, a correção aprendeu a puxar tudo para o valor da raiz
-e achatou as diferenças entre lances (dispersão 0,74). Por isso os dados agora usam várias
-variantes por posição (multi-PV), cada uma com sua avaliação, e a validação mede se a correção
-ordena melhor as posições da mesma raiz.
+First attempt (one line per root): the validation error fell by 14% with the context against
+4% for a fixed correction, but it lost in play (−31 Elo against the fixed correction). Since
+all positions of a root had the same target, the correction learned to pull everything towards
+the root's value and flattened the differences between moves (spread 0.74). The data therefore
+now use several lines per position (multi-PV), each with its own evaluation, and validation
+measures whether the correction orders the positions of the same root better.
 
 ```bash
-# 1. pares com várias variantes por raiz
+# 1. pairs with several lines per root
 zstd -dc data/lichess_db_eval.jsonl.zst | ./rizoma convertpv data/f3_mpv.bin --min-lines 2 --per-root 2 --max 3000000
 
-# 2. treina o controle (0), o deslocamento de nível (v) e a correção com contexto (8)
+# 2. train the control (0), the level shift (v) and the context correction (8)
 python train/f3/train_f3.py data/f3_mpv.bin --ranks 0,v,8
 
-# 3. confere o motor contra o PyTorch
+# 3. check the engine against PyTorch
 python tests/check_hyper.py data/f3_mpv.bin runs/f3/correcao_posto8.pt
 
-# 4. match: com contexto contra a correção fixa
+# 4. match: context correction against the fixed correction
 python tests/selfplay.py ./rizoma ./rizoma --movetime 200 --games 200 \
     --opt-a StrategistNNUE=true --opt-a HyperFile=runs/f3/rizoma_posto8.hyper \
     --opt-b StrategistNNUE=true --opt-b HyperFile=runs/f3/rizoma_posto0.hyper
 ```
 
-| Opção | Padrão | O que faz |
+| Option | Default | What it does |
 | --- | --- | --- |
-| `HyperFile` | `rizoma.hyper` | Arquivo da correção (`none` desliga) |
-| `StrategistNNUE` | `false` | Aplica a correção em cada busca |
+| `HyperFile` | `rizoma.hyper` | Correction file (`none` switches it off) |
+| `StrategistNNUE` | `false` | Applies the correction in every search |
 
-## Técnicas de busca (0.7 a 0.9)
+## Search techniques (versions 0.7 to 0.9)
 
-Além de extensão de xeque, futilidade reversa, lance nulo, poda de lances tardios, futilidade e
-redução tardia (LMR), que já existiam, a 0.7 acrescenta seis técnicas. Cada uma tem sua opção
-UCI (todas ligadas por padrão), para medir a contribuição de cada uma desligando-a:
+Besides check extensions, reverse futility pruning, null move, late-move pruning, futility
+pruning and late-move reductions, which were already there, version 0.7 adds six techniques.
+Each has its own UCI option (all on by default), so its contribution can be measured by
+switching it off:
 
-| Opção | O que faz |
+| Option | What it does |
 | --- | --- |
-| `SEE` | Troca estática: capturas que perdem material vão para o fim da ordem; trocas perdedoras são podadas na busca de capturas e em profundidade baixa |
-| `IIR` | Redução iterativa interna: sem lance da tabela, busca um nível a menos |
-| `Improving` | Poda mais quando a avaliação piorou em relação a dois meios-lances atrás |
-| `HistoryLMR` | O histórico do lance ajusta a redução tardia |
-| `CounterMove` | A refutação do lance anterior do adversário vem logo depois dos killers |
-| `QSearchTT` | A busca de capturas consulta a tabela de transposição |
-| `Singular` | (0.8) Estende o lance da tabela quando, sem ele, nenhum outro chega perto; corte múltiplo quando vários refutam |
-| `ContHistory` | (0.8) Histórico de continuação: que lance costuma ser bom depois do lance anterior do adversário |
-| `NullMoveEval` | (0.8) O lance nulo reduz mais quanto mais a avaliação passa de beta |
-| `TTEval` | (0.9) Se a tabela tem um limite que contradiz a avaliação estática, as podas usam o limite |
+| `SEE` | Static exchange evaluation: captures that lose material go to the end of the move order; losing exchanges are pruned in quiescence and at low depth |
+| `IIR` | Internal iterative reduction: without a table move, search one ply less |
+| `Improving` | Prunes more when the evaluation got worse than two plies earlier |
+| `HistoryLMR` | The move's history adjusts the late-move reduction |
+| `CounterMove` | The refutation of the opponent's previous move comes right after the killers |
+| `QSearchTT` | Quiescence search probes the transposition table |
+| `Singular` | (0.8) Extends the table move when, without it, no other comes close; multi-cut when several refute |
+| `ContHistory` | (0.8) Continuation history: which move tends to be good after the opponent's previous move |
+| `NullMoveEval` | (0.8) The null move reduces more the further the evaluation is above beta |
+| `TTEval` | (0.9) If the table holds a bound that contradicts the static evaluation, pruning uses the bound |
 
-Na 0.9 a tabela de transposição passou a ter grupos de 4 entradas por linha de cache (antes,
-uma colisão apagava a entrada) e guarda a avaliação estática, que não é recalculada na mesma busca.
-Como essas mudanças não têm opção, o teste é contra o executável anterior:
+In 0.9 the transposition table moved to buckets of 4 entries per cache line (before, a
+collision erased the entry) and stores the static evaluation, which is not recomputed within the
+same search. Since these changes have no option, the test is against the previous executable:
 
 ```bash
-cp rizoma rizoma08            # antes de compilar a 0.9
+cp rizoma rizoma08            # before building 0.9
 g++ -std=c++17 -O3 -march=native -pthread src/*.cpp -o rizoma
 python tests/selfplay.py ./rizoma ./rizoma08 --movetime 200 --games 200
 ```
 
 ```bash
-# todas ligadas contra todas desligadas
+# all on against all off
 python tests/selfplay.py ./rizoma ./rizoma --movetime 200 --games 200 \
     --opt-b SEE=false --opt-b IIR=false --opt-b Improving=false \
     --opt-b HistoryLMR=false --opt-b CounterMove=false --opt-b QSearchTT=false
-# o lote da 0.8 (resultado da 0.7 contra tudo desligado: +65 Elo)
+# the 0.8 group
 python tests/selfplay.py ./rizoma ./rizoma --movetime 200 --games 200 \
     --opt-b Singular=false --opt-b ContHistory=false --opt-b NullMoveEval=false
-# contribuição de uma técnica: todas ligadas contra todas menos ela
+# contribution of one technique: all on against all but that one
 python tests/selfplay.py ./rizoma ./rizoma --movetime 200 --games 200 --opt-b SEE=false
 ```
 
-## Comandos extras do executável
+## Extra commands of the executable
 
-| Comando | O que faz |
+| Command | What it does |
 | --- | --- |
-| `./rizoma bench 9` | Busca fixa em 8 posições; mostra nós e velocidade |
-| `./rizoma perft 5` | Conta as posições até a profundidade dada |
-| `./rizoma convert saida.bin` | Converte a base do Lichess (lida da entrada padrão) |
-| `d` | Mostra o tabuleiro e a FEN |
-| `eval` | Avaliação clássica e, se houver rede, a do NNUE |
-| `nnuecheck` | Confere o acumulador incremental contra o recálculo do zero |
-| `strat` | Valor e nota de cada lance segundo o estrategista |
-| `see <lance> <limiar>` | 1 se a troca estática do lance rende pelo menos o limiar |
-| `hyper <FEN>` | Avaliação NNUE da posição dada, sem e com a correção calculada a partir da posição atual |
+| `./rizoma bench 9` | Fixed-depth search on 8 positions; prints nodes and speed |
+| `./rizoma perft 5` | Counts the positions up to the given depth |
+| `./rizoma convert out.bin` | Converts the Lichess database (read from standard input) |
+| `d` | Shows the board and the FEN |
+| `eval` | Classical evaluation and, if a network is loaded, the NNUE's |
+| `nnuecheck` | Checks the incremental accumulator against a full recomputation |
+| `strat` | Value and score of each move according to the strategist |
+| `see <move> <threshold>` | 1 if the static exchange of the move gains at least the threshold |
+| `hyper <FEN>` | NNUE evaluation of the given position, without and with the correction computed from the current position |
 
-## Testes
+## Tests
 
 ```bash
-python tests/perft_test.py ./rizoma               # perft nas posições de referência
-python tests/compare_python_chess.py ./rizoma     # posições aleatórias contra o python-chess
-python tests/selfplay.py ./rizoma --games 10      # partidas completas, conferidas lance a lance
+python tests/perft_test.py ./rizoma               # perft on the reference positions
+python tests/compare_python_chess.py ./rizoma     # random positions against python-chess
+python tests/selfplay.py ./rizoma --games 10      # complete games, checked move by move
 python tests/check_nnue.py ./rizoma runs/f1/ultimo.pt
-python tests/test_stream.py                       # propagação geométrica = ataques reais
-python tests/test_mask.py                         # máscara de lances = lances pseudo-legais
+python tests/test_stream.py                       # geometric propagation = real attacks
+python tests/test_mask.py                         # move mask = pseudo-legal moves
 python tests/check_strategist.py runs/f2/escoamento_melhor_mascara_1500.pt  # C++ = PyTorch
-python tests/check_multipv.py ./rizoma           # variantes distintas, em ordem, bestmove = variante 1
+python tests/check_multipv.py ./rizoma           # distinct lines, in order, bestmove = line 1
 ```
 
-## Organização
+## Layout
 
-| Arquivo | Conteúdo |
+| File | Contents |
 | --- | --- |
-| `src/types.h`, `src/bitboard.*` | Tipos básicos, tabelas de ataque e magic bitboards |
-| `src/position.*` | Tabuleiro, FEN, Zobrist, fazer/desfazer lances, acumulador do NNUE |
-| `src/movegen.*` | Geração de lances e perft |
-| `src/eval.*` | Avaliação clássica e escolha entre ela e o NNUE |
-| `src/nnue.*` | Rede NNUE: carga do arquivo, acumulador, avaliação |
-| `src/strategist.*` | Estrategista da F2 em C++: blocos de escoamento e de atenção |
-| `src/hyper.*` | Correção da camada de saída do NNUE a partir da raiz (F3, passo 3) |
-| `src/search.*`, `src/tt.*` | Busca e tabela de transposição |
-| `src/packed.h`, `src/convert.cpp` | Formato binário de treino e conversor do Lichess |
-| `src/uci.*` | Protocolo UCI e comandos extras |
-| `train/` | Treinador do NNUE em PyTorch (`dataset.py`, `model.py`, `train.py`, `export.py`) |
-| `train/f2/` | Estrategista da F2: dados, modelos e experimentos |
-| `tests/` | Testes de perft, comparação com o python-chess, partidas e NNUE |
+| `src/types.h`, `src/bitboard.*` | Basic types, attack tables and magic bitboards |
+| `src/position.*` | Board, FEN, Zobrist keys, make/unmake, NNUE accumulator |
+| `src/movegen.*` | Move generation and perft |
+| `src/eval.*` | Classical evaluation and the choice between it and the NNUE |
+| `src/nnue.*` | NNUE: file loading, accumulator, evaluation |
+| `src/strategist.*` | The F2 strategist in C++: streaming and attention blocks |
+| `src/hyper.*` | Root-conditioned correction of the NNUE output layer (F3, step 3) |
+| `src/search.*`, `src/tt.*` | Search and transposition table |
+| `src/packed.h`, `src/convert.cpp` | Binary training format and Lichess converter |
+| `src/uci.*` | UCI protocol and extra commands |
+| `train/` | NNUE trainer in PyTorch (`dataset.py`, `model.py`, `train.py`, `export.py`) |
+| `train/f2/` | F2 strategist: data, models, experiments, probes and figures |
+| `train/f3/` | F3 correction of the NNUE (hypothesis H4) |
+| `tests/` | Perft, comparison with python-chess, matches, NNUE and strategist checks |
+| `runs/f2/resultados.csv`, `runs/f2/sondas.csv`, `runs/f3/resultados.csv`, `runs/selfplay/resultados.csv` | Raw results behind the paper's tables (see [REPRODUCING.md](REPRODUCING.md)) |
 
-## Roteiro
+## Roadmap
 
-| Fase | Conteúdo | Portão |
+| Phase | Content | Gate |
 | --- | --- | --- |
-| F0 | Núcleo clássico em C++ | perft correto, partidas sem erro (feito) |
-| F1 | Tático NNUE treinado na GPU do laptop com as avaliações do Lichess | NNUE vence a avaliação clássica (feito) |
-| F2 | Estrategista Rizoma em miniatura: propagação geométrica, conexões entre todas as camadas, núcleo recorrente | hipóteses H1 a H3 (feito: H1 confirmada) |
-| F3 | Dois cérebros: o estrategista, na raiz, guia a busca do NNUE (primeiro passo: ordem dos lances) | hipótese H4 |
-| F4 | Autojogo e refinamento | contínuo |
+| F0 | Classical core in C++ | correct perft, error-free games (done) |
+| F1 | NNUE tactician trained on the laptop GPU with Lichess evaluations | NNUE beats the classical evaluation (done) |
+| F2 | Miniature Rizoma strategist: geometric propagation, connections across all layers, recurrent core | hypotheses H1 to H3 (done: H1 confirmed) |
+| F3 | Two brains: the strategist, at the root, guides the NNUE search (first step: move ordering) | hypothesis H4 |
+| F4 | Self-play and refinement | ongoing |
 
-## Licença
+## License
 
-GPL-3.0-or-later. Veja `LICENSE`.
+GPL-3.0-or-later. See `LICENSE`.

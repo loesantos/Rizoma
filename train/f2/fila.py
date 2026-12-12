@@ -1,4 +1,19 @@
-"""Fila de experimentos da F2: roda uma lista de treinos em sequência, sem acompanhamento.
+"""Experiment queue for phase F2: runs a list of training runs in sequence, unattended.
+
+Usage (from the repository root, with the Python environment activated):
+  python train/f2/fila.py data/f2.bin                # original F2 queue (mask, layouts, seeds, 1500 TFLOP)
+  python train/f2/fila.py data/f2.bin colisao        # collision extensions
+  python train/f2/fila.py data/f2.bin referencias    # streaming ablations and external baselines
+  python train/f2/fila.py data/f2.bin referencias2   # baselines at 1500 TFLOP, second seed of the ablations
+  python train/f2/fila.py data/f2.bin hibrido        # SASASA with the dynamic bias in its attention blocks
+  python train/f2/fila.py data/f2.bin 4500           # third budget, in several sessions
+
+Each run appends to runs/f2/resultados.csv; progress goes to runs/f2/fila.log. Failed runs are
+logged and skipped, finished runs are skipped, and Ctrl+C saves the progress of the current run,
+so the same command resumes the queue.
+
+(Em português:)
+Fila de experimentos da F2: roda uma lista de treinos em sequência, sem acompanhamento.
 
 Uso (na pasta Rizoma, com o .venv ativado):
   python train/f2/fila.py data/f2.bin            # fila original da F2

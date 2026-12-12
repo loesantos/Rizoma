@@ -1,4 +1,21 @@
-"""Sondas lineares: o que cada bloco das redes treinadas representa sobre a geometria do tabuleiro.
+"""Linear probes: what each block of the trained networks represents about the board geometry.
+
+For each model and each layer (the input and the output of every block), a logistic-regression
+probe on the frozen per-square features predicts five properties computed exactly with
+python-chess: square attacked by the opponent (ataque_adv), square attacked by the side to move
+(ataque_meu), own piece attacked and undefended (pendurada), own piece pinned to its king
+(cravada), and own piece that is the only blocker between an own slider and the enemy king, a
+potential discovered check (descoberta). The score is the area under the ROC curve on held-out
+validation positions. The same probes on the untrained architectures serve as controls.
+
+Usage (from the repository root; a few minutes per model on the GPU):
+  python train/f2/sondas.py data/f2.bin
+  python train/f2/sondas.py data/f2.bin --modelos escoamento transformer --posicoes 6000
+
+Output: runs/f2/sondas.csv (one row per model, layer and property) and a summary on screen.
+
+(Em português:)
+Sondas lineares: o que cada bloco das redes treinadas representa sobre a geometria do tabuleiro.
 
 Para cada modelo e cada camada (a entrada e a saída de cada bloco), treina-se um classificador
 linear (regressão logística) sobre o vetor de cada casa, com os pesos congelados, para prever
@@ -218,12 +235,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("data")
     ap.add_argument("--runs", default="runs/f2")
-    ap.add_argument("--modelos", nargs="*", default=None, help="rótulos de MODELOS (padrão: todos os que existem)")
-    ap.add_argument("--posicoes", type=int, default=20000, help="posições de validação usadas (treino + teste)")
-    ap.add_argument("--teste", type=float, default=1 / 3, help="fração das posições para o teste das sondas")
-    ap.add_argument("--casas", type=int, default=8, help="casas sorteadas por posição nas sondas de todas as casas")
-    ap.add_argument("--val", type=int, default=20000, help="tamanho da validação no final do arquivo")
-    ap.add_argument("--sem-controle", action="store_true", help="não treinar sondas nas redes sem treino")
+    ap.add_argument("--modelos", nargs="*", default=None, help="labels from MODELOS (default: all that exist)")
+    ap.add_argument("--posicoes", type=int, default=20000, help="validation positions used (probe training + test)")
+    ap.add_argument("--teste", type=float, default=1 / 3, help="fraction of the positions for testing the probes")
+    ap.add_argument("--casas", type=int, default=8, help="squares sampled per position for the all-squares probes")
+    ap.add_argument("--val", type=int, default=20000, help="size of the validation set at the end of the file")
+    ap.add_argument("--sem-controle", action="store_true", help="skip the probes on untrained networks")
     ap.add_argument("--device", default="auto")
     args = ap.parse_args()
 

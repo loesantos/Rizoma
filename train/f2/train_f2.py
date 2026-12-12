@@ -1,4 +1,24 @@
-"""Experimentos da F2: o estrategista Rizoma contra o transformer de referência, com custo igual.
+"""Strategist experiments (phase F2): streaming and other ideas against a reference transformer,
+at an equal training budget in floating-point operations.
+
+Each run trains one model with a fixed compute budget (--budget, in training TFLOP), appends its
+metrics to runs/f2/resultados.csv and saves runs/f2/<name>.pt. An interrupted run resumes from
+the last saved progress when the same command is run again.
+
+Examples (from the repository root, with the Python environment activated):
+  python train/f2/train_f2.py data/f2.bin --budget 300                       # reference transformer
+  python train/f2/train_f2.py data/f2.bin --budget 300 --stream              # streaming
+  python train/f2/train_f2.py data/f2.bin --budget 300 --mask --layout SASASA --seed 2
+  python train/f2/train_f2.py data/f2.bin --budget 300 --mask --attn-bias dinamico
+  python train/f2/train_f2.py data/f2.bin --budget 300 --mask --trunk resnet
+
+data/f2.bin comes from:
+  zstd -dc data/lichess_db_eval.jsonl.zst | ./rizoma convert data/f2.bin --keep-tactical --max 30000000
+
+See REPRODUCING.md for the runs behind each table of the paper.
+
+(Em português:)
+Experimentos da F2: o estrategista Rizoma contra o transformer de referência, com custo igual.
 
 Cada execução treina um modelo com um orçamento fixo de computação (--budget, em TFLOP de
 treino) e grava as métricas em runs/f2/resultados.csv. Com o mesmo orçamento, as
@@ -82,48 +102,48 @@ def evaluate(model, data, start, end, batch, device, T, mask=None):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("data")
-    ap.add_argument("--stream", action="store_true", help="H1: propagação geométrica")
-    ap.add_argument("--dense", action="store_true", help="H2: conexões rizomáticas")
-    ap.add_argument("--recurrent", action="store_true", help="H3: núcleo recorrente")
+    ap.add_argument("--stream", action="store_true", help="streaming (geometric propagation along rays)")
+    ap.add_argument("--dense", action="store_true", help="dense dynamic connections between blocks")
+    ap.add_argument("--recurrent", action="store_true", help="recurrent core")
     ap.add_argument("--layout", default=None,
-                    help="sequência de blocos: S = escoamento, A = atenção (ex.: SSASSA); substitui --blocks")
+                    help="sequence of blocks: S = streaming, A = attention (e.g. SSASSA); replaces --blocks")
     ap.add_argument("--collision", nargs="*", default=[], choices=["reflexao", "opostos", "propria"],
-                    help="extensões da colisão do escoamento: reflexao (bounce-back parcial, do Conexo), "
-                         "opostos (produto de raios opostos, do Conexo), propria (raio x conteúdo da casa)")
+                    help="collision extensions: reflexao (partial bounce-back), "
+                         "opostos (product of opposite rays), propria (ray x content of the square)")
     ap.add_argument("--stream-variant", default="completo",
                     choices=["completo", "sem_porta", "ortogonal", "sem_cavalo"],
-                    help="ablação do escoamento: sem_porta (nada bloqueia), ortogonal (só linhas e colunas), "
-                         "sem_cavalo (sem saltos de cavalo)")
+                    help="streaming ablation: sem_porta (no learned blocking), ortogonal (ranks and files only), "
+                         "sem_cavalo (no knight jumps)")
     ap.add_argument("--attn-bias", default="estatico", choices=["estatico", "dinamico"],
-                    help="viés de atenção: estatico (64x64 aprendido) ou dinamico (gerado da posição, como smolgen/GAB)")
+                    help="attention bias: estatico (learned 64x64) or dinamico (generated from the position, as in smolgen/GAB)")
     ap.add_argument("--trunk", default="padrao", choices=["padrao", "resnet"],
-                    help="resnet: torre convolucional no estilo AlphaZero, no lugar dos blocos")
-    ap.add_argument("--res-blocks", type=int, default=4, help="blocos residuais da torre convolucional")
+                    help="resnet: AlphaZero-style convolutional tower instead of the blocks")
+    ap.add_argument("--res-blocks", type=int, default=4, help="residual blocks of the convolutional tower")
     ap.add_argument("--attack-maps", action="store_true",
-                    help="soma à entrada os mapas de ataque exatos (quantas peças de cada tipo atacam cada casa)")
+                    help="add the exact attack maps to the input (how many pieces of each type attack each square)")
     ap.add_argument("--mask", action="store_true",
-                    help="política só entre lances possíveis (pseudo-legais), no treino e na avaliação")
+                    help="restrict the policy to the moves allowed by the board geometry (see the paper)")
     ap.add_argument("--dim", type=int, default=128)
     ap.add_argument("--heads", type=int, default=4)
-    ap.add_argument("--blocks", type=int, default=6, help="blocos (sem --recurrent)")
-    ap.add_argument("--core-blocks", type=int, default=2, help="blocos do núcleo (com --recurrent)")
-    ap.add_argument("--T-max", type=int, default=6, help="iterações sorteadas de 1 a T-max no treino")
-    ap.add_argument("--eval-T", type=int, nargs="*", default=[4], help="iterações na avaliação")
-    ap.add_argument("--budget", type=float, default=300, help="orçamento de treino, em TFLOP")
+    ap.add_argument("--blocks", type=int, default=6, help="number of blocks (without --recurrent)")
+    ap.add_argument("--core-blocks", type=int, default=2, help="blocks of the core (with --recurrent)")
+    ap.add_argument("--T-max", type=int, default=6, help="training iterations drawn from 1 to T-max")
+    ap.add_argument("--eval-T", type=int, nargs="*", default=[4], help="iterations at evaluation")
+    ap.add_argument("--budget", type=float, default=300, help="training budget, in TFLOP")
     ap.add_argument("--batch", type=int, default=256)
     ap.add_argument("--lr", type=float, default=1e-3)
-    ap.add_argument("--val", type=int, default=20000, help="posições de validação (final do arquivo)")
-    ap.add_argument("--eval-every", type=int, default=2000, help="passos entre avaliações")
+    ap.add_argument("--val", type=int, default=20000, help="validation positions (end of the file)")
+    ap.add_argument("--eval-every", type=int, default=2000, help="steps between evaluations")
     ap.add_argument("--device", default="auto")
     ap.add_argument("--checkpoint", choices=["auto", "on", "off"], default="auto",
-                    help="recalcular blocos na retropropagação para economizar memória "
-                         "(auto: ligado em GPUs com menos de 4 GB; não muda o resultado, só o tempo)")
+                    help="recompute blocks in the backward pass to save memory "
+                         "(auto: on for GPUs with less than 4 GB; changes the time, not the result)")
     ap.add_argument("--out", default="runs/f2")
-    ap.add_argument("--name", default=None, help="nome da execução (padrão: os pilares ligados)")
+    ap.add_argument("--name", default=None, help="run name (default: the options switched on)")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--save-every", type=float, default=10,
-                    help="minutos entre salvamentos do progresso (para retomar se o treino for interrompido)")
-    ap.add_argument("--fresh", action="store_true", help="ignora um progresso salvo e começa do zero")
+                    help="minutes between progress saves (to resume an interrupted run)")
+    ap.add_argument("--fresh", action="store_true", help="ignore saved progress and start from scratch")
     args = ap.parse_args()
 
     device = torch.device("cuda" if args.device == "auto" and torch.cuda.is_available() else

@@ -1,4 +1,18 @@
-"""Fase F3, passo 3: o estrategista corrige a camada de saída do NNUE (hipótese H4).
+"""Phase F3, step 3: the strategist corrects the output layer of the NNUE (hypothesis H4).
+
+At each move the strategist summarises the root into a context vector, and a small network turns
+it into a low-rank correction of the NNUE output weights, used at every leaf of that search. The
+NNUE and the strategist are frozen; only the correction is trained. Ranks compared: 0 (fixed
+correction, the control), v (fixed correction plus a root-dependent level shift) and R (fixed
+correction plus R directions weighted by the root context).
+
+Usage:
+  python train/f3/train_f3.py data/f3_mpv.bin --ranks 0,v,8
+
+Outputs: runs/f3/rizoma_posto<R>.hyper (read by the engine) and runs/f3/resultados.csv.
+
+(Em português:)
+Fase F3, passo 3: o estrategista corrige a camada de saída do NNUE (hipótese H4).
 
 A cada lance, o estrategista olha a raiz e produz um vetor de contexto (a média das casas na
 sua última camada, a mesma entrada da cabeça de valor). Uma rede pequena transforma esse
@@ -263,10 +277,10 @@ def export_hyper(corr, nnue, ctx_dim, path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("pares", help="arquivo de ./rizoma convertpv")
+    ap.add_argument("pares", help="file produced by ./rizoma convertpv")
     ap.add_argument("--nnue", default=os.path.join(ROOT, "rizoma.nnue"))
     ap.add_argument("--strat", default=os.path.join(ROOT, "runs", "f2", "escoamento_melhor_mascara_1500.pt"))
-    ap.add_argument("--ranks", default="0,8", help="postos a treinar, separados por vírgula (0 = controle)")
+    ap.add_argument("--ranks", default="0,8", help="ranks to train, comma-separated (0 = control)")
     ap.add_argument("--epochs", type=int, default=4)
     ap.add_argument("--batch", type=int, default=4096)
     ap.add_argument("--lr", type=float, default=2e-3)

@@ -1,5 +1,25 @@
 #!/usr/bin/env python3
-"""Partidas entre dois motores UCI, conferidas pelo python-chess, com estimativa de Elo.
+"""Matches between two UCI engines, checked move by move with python-chess, with an Elo estimate.
+
+Examples:
+  # the engine against itself (checks legality and game termination)
+  python3 tests/selfplay.py ./rizoma --games 10
+
+  # with and without the strategist, 200 ms per move
+  python3 tests/selfplay.py ./rizoma ./rizoma --opt-b Strategist=false --movetime 200 --games 200
+
+  # against full-strength Stockfish limited to 8000 nodes per move
+  python3 tests/selfplay.py ./rizoma /usr/games/stockfish --movetime 200 --nodes-b 8000 --games 400
+
+  # with a clock (10 s per game + 0.1 s per move)
+  python3 tests/selfplay.py ./rizoma ./rizoma --opt-a StrategistTime=true --tc 10+0.1 --games 200
+
+Each pair of games starts from the same random opening, with colours reversed. The Elo difference
+is engine A's relative to engine B, with a 95% interval; each match appends a row to
+runs/selfplay/resultados.csv. Requires: pip install chess
+
+(Em português:)
+Partidas entre dois motores UCI, conferidas pelo python-chess, com estimativa de Elo.
 
 Exemplos:
   # Rizoma contra si mesmo (verifica legalidade e término das partidas)
@@ -106,19 +126,19 @@ def elo_estimate(wins, draws, losses):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("engine", help="motor A")
-    ap.add_argument("opponent", nargs="?", help="motor B (padrão: o próprio motor A)")
+    ap.add_argument("engine", help="engine A")
+    ap.add_argument("opponent", nargs="?", help="engine B (default: engine A itself)")
     ap.add_argument("--games", type=int, default=10)
-    ap.add_argument("--movetime", type=int, default=100, help="milissegundos por lance")
+    ap.add_argument("--movetime", type=int, default=100, help="milliseconds per move")
     ap.add_argument("--nodes", type=int, default=0,
-                    help="nós por lance em vez de tempo (compara a avaliação sem o efeito da velocidade)")
-    ap.add_argument("--tc", help="relógio por partida, BASE+INCREMENTO em segundos (ex.: 10+0.1)")
-    ap.add_argument("--movetime-b", type=int, default=0, help="milissegundos por lance só para o motor B")
+                    help="nodes per move instead of time (compares evaluations without the effect of speed)")
+    ap.add_argument("--tc", help="clock per game, BASE+INCREMENT in seconds (e.g. 10+0.1)")
+    ap.add_argument("--movetime-b", type=int, default=0, help="milliseconds per move for engine B only")
     ap.add_argument("--nodes-b", type=int, default=0,
-                    help="nós por lance só para o motor B (ex.: Stockfish com força total e nós fixos)")
+                    help="nodes per move for engine B only (e.g. full-strength Stockfish at fixed nodes)")
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--opt-a", action="append", help="opção UCI do motor A, NOME=VALOR (pode repetir)")
-    ap.add_argument("--opt-b", action="append", help="opção UCI do motor B, NOME=VALOR (pode repetir)")
+    ap.add_argument("--opt-a", action="append", help="UCI option for engine A, NAME=VALUE (repeatable)")
+    ap.add_argument("--opt-b", action="append", help="UCI option for engine B, NAME=VALUE (repeatable)")
     args = ap.parse_args()
 
     rng = random.Random(args.seed)

@@ -1,4 +1,15 @@
-"""Figura da transmissão τ aprendida pelos blocos de escoamento (Figura 2 do artigo).
+"""Figure of the transmission tau learned by the streaming blocks (Fig. 3 of the paper).
+
+Usage (from the repository root):
+  python train/f2/figura_transmissao.py runs/f2/escoamento_melhor_mascara_1500.pt games.pgn transmission.pdf
+
+Takes one position every 4 plies from ply 10 of each game in the PGN, seen by the side to move,
+and computes tau = sigmoid(gate(LayerNorm(x))) at the input of each streaming block, per square
+and direction. Panels a-c: mean tau over the 4 orthogonal and the 4 diagonal directions, by
+square content (mean and 10-90 percentiles); d-e: the same means in block 2 for one position.
+
+(Em português:)
+Figura da transmissão τ aprendida pelos blocos de escoamento (Figura 2 do artigo).
 
 Uso (na pasta Rizoma, com o .venv ativado):
   python train/f2/figura_transmissao.py runs/f2/escoamento_melhor_mascara_1500.pt \

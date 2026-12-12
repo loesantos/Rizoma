@@ -8,12 +8,25 @@ __pycache__/
 
 # Dados e resultados de treino (grandes; o README explica como gerar)
 data/
-runs/
 *.pt
+# De runs/ só entram os CSVs pequenos com os resultados do artigo (ver REPRODUCING.md)
+runs/*
+!runs/f2/
+runs/f2/*
+!runs/f2/resultados.csv
+!runs/f2/sondas.csv
+!runs/f3/
+runs/f3/*
+!runs/f3/resultados.csv
+!runs/f3/resultados_v1.csv
+!runs/selfplay/
+runs/selfplay/*
+!runs/selfplay/resultados.csv
 
 # Redes: só as que o motor usa por padrão vão no repositório
 *.nnue
 !rizoma.nnue
+!rizoma768.nnue
 # rizoma.strat (o estrategista) não é ignorado e vai junto
 
 # Artigo: fica fora até a submissão (apague esta linha para publicá-lo)
