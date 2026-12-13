@@ -7,6 +7,7 @@ Usage (from the repository root, with the Python environment activated):
   python train/f2/fila.py data/f2.bin referencias2   # baselines at 1500 TFLOP, second seed of the ablations
   python train/f2/fila.py data/f2.bin hibrido        # SASASA with the dynamic bias in its attention blocks
   python train/f2/fila.py data/f2.bin 4500           # third budget, in several sessions
+  python train/f2/fila.py data/f2.bin xadrez         # CNNs with the chess kernels of Goudet et al. (two seeds)
 
 Each run appends to runs/f2/resultados.csv; progress goes to runs/f2/fila.log. Failed runs are
 logged and skipped, finished runs are skipped, and Ctrl+C saves the progress of the current run,
@@ -22,6 +23,7 @@ Uso (na pasta Rizoma, com o .venv ativado):
   python train/f2/fila.py data/f2.bin referencias2 # referências a 1500 TFLOP e 2.ª semente das ablações
   python train/f2/fila.py data/f2.bin hibrido      # SASASA com viés dinâmico nos blocos de atenção
   python train/f2/fila.py data/f2.bin 4500         # terceiro orçamento, em várias sessões
+  python train/f2/fila.py data/f2.bin xadrez       # CNNs com os filtros enxadrísticos de Goudet et al.
 
 - Cada experimento grava seu resultado em runs/f2/resultados.csv, como sempre.
 - O andamento vai para runs/f2/fila.log (início, fim, duração, falhas).
@@ -118,8 +120,23 @@ FILA_4500 = [
                                                    "--attn-bias", "dinamico"]),
 ]
 
+# Fila "xadrez" (umas 4 a 5 horas): as redes convolucionais com filtros enxadrísticos de Goudet,
+# Joshi e Cazenave (CG 2024) e de Mathiot, Goudet e Cazenave (ICGA Journal, 2026), com máscara a
+# 300 TFLOP, duas sementes. A torre residual tem os mesmos 4 blocos e 128 canais da referência
+# convolucional; a MobileNet tem 8 blocos, para ficar com o mesmo número de parâmetros (1,2 M).
+FILA_XADREZ = []
+for semente in ("1", "2"):
+    sufixo = "" if semente == "1" else "_s2"
+    FILA_XADREZ += [
+        ("ref_resnet_xadrez_mascara" + sufixo, ["--budget", "300", "--mask", "--seed", semente,
+                                                "--trunk", "resnet_xadrez"]),
+        ("ref_mobilenet_xadrez_mascara" + sufixo, ["--budget", "300", "--mask", "--seed", semente,
+                                                   "--trunk", "mobilenet_xadrez", "--res-blocks", "8"]),
+    ]
+
 FILAS = {"f2": FILA, "colisao": FILA_COLISAO, "referencias": FILA_REFERENCIAS, "referencias2": FILA_REFERENCIAS2,
-         "hibrido": FILA_HIBRIDO, "4500": FILA_4500}
+         "hibrido": FILA_HIBRIDO, "4500": FILA_4500,
+         "xadrez": FILA_XADREZ}
 
 CANDIDATOS = ["escoamento_SASASA_mascara", "escoamento_SSASSA_mascara", "escoamento_SSSSSS_mascara"]
 

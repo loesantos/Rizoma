@@ -31,7 +31,7 @@ Run names are also in Portuguese: `escoamento` = streaming, `mascara` = with mov
 learned blocking, `ablacao_ortogonal` = ranks and files only, `ablacao_sem_cavalo` = no knight
 jumps, `colisao_reflexao / opostos / propria` = collision extensions (partial bounce-back,
 product of opposite rays, ray × square content), `conexoes` = dense connections, `recorrente` =
-recurrent core.
+recurrent core, `xadrez` = chess kernels (Goudet et al.).
 
 ## Environment
 
@@ -68,7 +68,7 @@ already finished and resume interrupted runs.
 | --- | --- | --- |
 | Table I (ideas, no mask, 300 TFLOP) | `transformer`, `escoamento`, `conexoes`, `recorrente`, `escoamento+conexoes+recorrente` | `python train/f2/train_f2.py data/f2.bin --budget 300` with nothing, `--stream`, `--dense`, `--recurrent --eval-T 2 4 8 16`, or `--stream --dense --recurrent --eval-T 2 4 8 16` |
 | Table II (move mask, layouts, seeds) | `transformer_mascara*`, `escoamento_SASASA_mascara*`, `escoamento_SSASSA_mascara`, `escoamento_SSSSSS_mascara` | `python train/f2/fila.py data/f2.bin` (queue `f2`) |
-| Table III (baselines) | `ref_transformer_viesdinamico_mascara`, `ref_resnet_mascara`, `ref_transformer_ataques_mascara`, `hibrido_SASASA_viesdinamico_mascara*` | `python train/f2/fila.py data/f2.bin referencias` and `... hibrido` |
+| Table III (baselines) | `ref_transformer_viesdinamico_mascara`, `ref_resnet_mascara`, `ref_transformer_ataques_mascara`, `hibrido_SASASA_viesdinamico_mascara*`, `ref_resnet_xadrez_mascara*`, `ref_mobilenet_xadrez_mascara*` | `python train/f2/fila.py data/f2.bin referencias`, `... hibrido` and `... xadrez` (chess kernels; the CSV stores all 25 weights of each 5×5 filter, the table counts the 9 active ones) |
 | Table IV (ablation and extensions) | `ablacao_*`, `colisao_*` | `python train/f2/fila.py data/f2.bin referencias`, `... referencias2` (second seeds) and `... colisao` |
 | Table V and Fig. 2 (longer training) | `transformer_1500`, `escoamento_1500`, `escoamento_melhor_mascara_1500`, `ref_*_1500`, `hibrido_*_1500`, `*_4500` | `train_f2.py --budget 1500` (with and without `--stream`), queues `f2` (last run), `referencias2`, `hibrido` and `4500` |
 | Paired comparison at 4500 TFLOP (Section VI-E) | — | `python train/f2/verifica_parecer.py data/f2.bin` (also counts validation positions in check and targets outside the mask) |

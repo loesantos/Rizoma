@@ -184,6 +184,16 @@ smolgen/GAB), `--trunk resnet` (torre convolucional no estilo AlphaZero) e `--at
 python train/f2/fila.py data/f2.bin referencias
 ```
 
+A fila `xadrez` treina redes convolucionais com os filtros enxadrísticos de Goudet, Joshi e
+Cazenave (filtros 5×5 restritos aos lances de cavalo, torre ou bispo): `--trunk resnet_xadrez`
+(a torre residual acima com esses filtros) e `--trunk mobilenet_xadrez --res-blocks 8` (blocos
+MobileNet com os filtros na convolução em profundidade, como em Mathiot, Goudet e Cazenave),
+duas sementes de cada. A MobileNet é lenta na MX130: umas 8 horas por treino.
+
+```bash
+python train/f2/fila.py data/f2.bin xadrez
+```
+
 `tests/test_stream.py` confere que a propagação geométrica reproduz exatamente as casas
 atacadas por torres, bispos e damas; `tests/test_mask.py` confere a máscara de lances contra
 o python-chess.

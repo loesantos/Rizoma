@@ -191,6 +191,16 @@ position, as in smolgen/GAB), `--trunk resnet` (AlphaZero-style convolutional to
 python train/f2/fila.py data/f2.bin referencias
 ```
 
+The `xadrez` queue trains convolutional networks with the chess kernels of Goudet, Joshi and
+Cazenave (5×5 filters restricted to the moves of a knight, rook or bishop): `--trunk resnet_xadrez`
+(the residual tower above with these filters) and `--trunk mobilenet_xadrez --res-blocks 8`
+(MobileNet blocks with depthwise chess kernels, as in Mathiot, Goudet and Cazenave), two seeds
+each. The MobileNet is slow on the MX130: about 8 hours per run.
+
+```bash
+python train/f2/fila.py data/f2.bin xadrez
+```
+
 `tests/test_stream.py` checks that geometric propagation reproduces exactly the squares
 attacked by rooks, bishops and queens; `tests/test_mask.py` checks the move mask against
 python-chess.

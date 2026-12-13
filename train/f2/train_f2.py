@@ -66,7 +66,14 @@ def flops_per_position(model, device, T):
     x = torch.zeros(1, 64, dtype=torch.long, device=device)
     with FlopCounterMode(display=False) as fc, torch.no_grad():
         model(x, T=T)
-    return fc.get_total_flops()
+    total = fc.get_total_flops()
+    # Filtros enxadrísticos (trunk *_xadrez): a convolução 5x5 roda densa, mas só 9 dos 25 pesos
+    # podem ser não nulos; conta-se o custo dos 9, como num kernel otimizado (Mathiot et al.).
+    for m in model.modules():
+        if isinstance(m, torch.nn.Conv2d) and hasattr(m, "mask"):
+            dense = 2 * (m.in_channels // m.groups) * m.out_channels * 25 * 64
+            total -= dense * 16 // 25
+    return total
 
 
 def losses(model, boards, policy, score, T, mask=None):
@@ -116,9 +123,11 @@ def main():
                          "sem_cavalo (no knight jumps)")
     ap.add_argument("--attn-bias", default="estatico", choices=["estatico", "dinamico"],
                     help="attention bias: estatico (learned 64x64) or dinamico (generated from the position, as in smolgen/GAB)")
-    ap.add_argument("--trunk", default="padrao", choices=["padrao", "resnet"],
-                    help="resnet: AlphaZero-style convolutional tower instead of the blocks")
-    ap.add_argument("--res-blocks", type=int, default=4, help="residual blocks of the convolutional tower")
+    ap.add_argument("--trunk", default="padrao", choices=["padrao", "resnet", "resnet_xadrez", "mobilenet_xadrez"],
+                    help="resnet: AlphaZero-style convolutional tower instead of the blocks; resnet_xadrez: the same "
+                         "with the 5x5 chess kernels of Goudet et al. (knight, rook, bishop); mobilenet_xadrez: "
+                         "MobileNet blocks with depthwise chess kernels (Mathiot et al.)")
+    ap.add_argument("--res-blocks", type=int, default=4, help="blocks of the convolutional tower")
     ap.add_argument("--attack-maps", action="store_true",
                     help="add the exact attack maps to the input (how many pieces of each type attack each square)")
     ap.add_argument("--mask", action="store_true",

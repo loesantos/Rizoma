@@ -147,7 +147,7 @@ def build(args):
 
 
 def block_kinds(model):
-    if model.trunk == "resnet":
+    if model.trunk in ("resnet", "resnet_xadrez", "mobilenet_xadrez"):
         return ["C"] * len(model.blocks)
     if model.layout:
         return list(model.layout)

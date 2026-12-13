@@ -29,6 +29,13 @@ Referências externas:
   attn_bias="dinamico"  transformer com viés de atenção gerado a partir da posição (como o
                         smolgen da Leela e o GAB do Chessformer), além do viés estático;
   trunk="resnet"        torre convolucional no estilo AlphaZero (convoluções 3x3 residuais);
+  trunk="resnet_xadrez" a mesma torre com os filtros enxadrísticos de Goudet, Joshi e Cazenave
+                        (CG 2024): convoluções 5x5 em que cada filtro só tem os 9 pesos do centro
+                        e dos lances de uma peça a até duas casas (cavalo, torre ou bispo, um terço
+                        dos canais para cada); a máscara é fixa, não depende da ocupação;
+  trunk="mobilenet_xadrez"  blocos MobileNet (expansão 1x1, convolução em profundidade 5x5 com os
+                        mesmos filtros enxadrísticos, projeção 1x1), a variante que deu o melhor
+                        resultado em Mathiot, Goudet e Cazenave (ICGA Journal, 2026);
   attack_maps=True      a entrada recebe, em cada casa, quantas peças de cada tipo a atacam,
                         calculado de forma exata (raios param na primeira peça): a geometria
                         dada pronta, em vez de aprendida.
@@ -268,6 +275,78 @@ class ResBlock(nn.Module):
         return z.reshape(b, c, 64).transpose(1, 2)
 
 
+def chess_kernel_masks(channels):
+    """(channels, 1, 5, 5) máscaras 0/1: centro + 8 casas de cavalo, de torre (até 2 casas nas
+    linhas e colunas) ou de bispo (até 2 casas nas diagonais), um terço dos canais para cada."""
+    shapes = {
+        "cavalo": [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)],
+        "torre": [(d * s, 0) for d in (1, 2) for s in (1, -1)] + [(0, d * s) for d in (1, 2) for s in (1, -1)],
+        "bispo": [(d * a, d * b) for d in (1, 2) for a in (1, -1) for b in (1, -1)],
+    }
+    masks = torch.zeros(channels, 1, 5, 5)
+    kinds = list(shapes)
+    for c in range(channels):
+        kind = kinds[min(3 * c // channels, 2)]
+        masks[c, 0, 2, 2] = 1
+        for dr, df in shapes[kind]:
+            masks[c, 0, 2 + dr, 2 + df] = 1
+    return masks
+
+
+class ChessConv(nn.Conv2d):
+    """Convolução 5x5 cujos pesos fora da máscara enxadrística ficam em zero (a máscara é fixa)."""
+
+    def __init__(self, cin, cout, groups=1):
+        super().__init__(cin, cout, 5, padding=2, groups=groups, bias=False)
+        self.register_buffer("mask", chess_kernel_masks(cout))
+
+    def forward(self, x):
+        return F.conv2d(x, self.weight * self.mask, None, 1, 2, 1, self.groups)
+
+
+class ChessResBlock(nn.Module):
+    """Bloco residual com os filtros enxadrísticos 5x5 no lugar das convoluções 3x3."""
+
+    def __init__(self, dim):
+        super().__init__()
+        self.c1, self.c2 = ChessConv(dim, dim), ChessConv(dim, dim)
+        self.b1, self.b2 = nn.BatchNorm2d(dim), nn.BatchNorm2d(dim)
+        self.no_checkpoint = True
+
+    def forward(self, x):
+        b, n, c = x.shape
+        y = x.transpose(1, 2).reshape(b, c, 8, 8)
+        z = F.relu(self.b1(self.c1(y)))
+        z = F.relu(self.b2(self.c2(z)) + y)
+        return z.reshape(b, c, 64).transpose(1, 2)
+
+
+class ChessMobileBlock(nn.Module):
+    """Bloco MobileNet invertido: 1x1 expande, 5x5 em profundidade com filtros enxadrísticos, 1x1 projeta."""
+
+    def __init__(self, dim, expansion=4):
+        super().__init__()
+        hid = dim * expansion
+        self.expand, self.b1 = nn.Conv2d(dim, hid, 1, bias=False), nn.BatchNorm2d(hid)
+        self.depth, self.b2 = ChessConv(hid, hid, groups=hid), nn.BatchNorm2d(hid)
+        self.project, self.b3 = nn.Conv2d(hid, dim, 1, bias=False), nn.BatchNorm2d(dim)
+        # Com 512 canais expandidos, os intermediários de 8 blocos passam de 1,5 GB: este bloco aceita
+        # recomputação na GPU de 2 GB. A recomputação atualiza as médias do BatchNorm duas vezes com o
+        # mesmo lote, o que só equivale a um momento um pouco maior; o treino em si não muda.
+        self.no_checkpoint = False
+
+    def forward(self, x):
+        b, n, c = x.shape
+        y = x.transpose(1, 2).reshape(b, c, 8, 8)
+        z = F.relu(self.b1(self.expand(y)))
+        z = F.relu(self.b2(self.depth(z)))
+        z = self.b3(self.project(z)) + y
+        return z.reshape(b, c, 64).transpose(1, 2)
+
+
+CONV_TRUNKS = ("resnet", "resnet_xadrez", "mobilenet_xadrez")
+
+
 # Para os mapas de ataque: quais tipos de peça deslizam em cada direção (códigos de data.py:
 # 0..5 = minhas P N B R Q K, 6..11 = do adversário; as minhas sobem o tabuleiro).
 _SLIDES = torch.zeros(12, 8)
@@ -332,9 +411,9 @@ class Rizoma(nn.Module):
         self.stream_variant, self.attn_bias, self.trunk = stream_variant, attn_bias, trunk
         if attn_bias not in ("estatico", "dinamico"):
             raise ValueError("attn_bias: estatico ou dinamico")
-        if trunk not in ("padrao", "resnet"):
-            raise ValueError("trunk: padrao ou resnet")
-        if trunk == "resnet" and (layout or stream or dense or recurrent):
+        if trunk not in ("padrao",) + CONV_TRUNKS:
+            raise ValueError("trunk: padrao, " + ", ".join(CONV_TRUNKS))
+        if trunk in CONV_TRUNKS and (layout or stream or dense or recurrent):
             raise ValueError("a torre convolucional não se combina com escoamento, layout ou pilares")
         self.attack_maps = attack_maps
         self.attack_in = nn.Linear(12, dim) if attack_maps else None
@@ -352,6 +431,10 @@ class Rizoma(nn.Module):
                 kind = "S" if stream and i % 2 == 0 else "A"
             if trunk == "resnet":
                 return ResBlock(dim)
+            if trunk == "resnet_xadrez":
+                return ChessResBlock(dim)
+            if trunk == "mobilenet_xadrez":
+                return ChessMobileBlock(dim)
             if kind == "S":
                 return StreamBlock(dim, collision=collision, variant=stream_variant)
             return AttentionBlock(dim, heads, generator)
@@ -362,7 +445,7 @@ class Rizoma(nn.Module):
             self.recall = nn.Linear(dim, dim)  # reinjeta a entrada a cada iteração
             n_mix = 1 + core_blocks
         else:
-            self.blocks = nn.ModuleList([make_block(i) for i in range(res_blocks if trunk == "resnet" else blocks)])
+            self.blocks = nn.ModuleList([make_block(i) for i in range(res_blocks if trunk in CONV_TRUNKS else blocks)])
             n_mix = blocks
         self.mixers = nn.ModuleList([DenseMix(dim, window) for _ in range(n_mix)]) if dense else None
 
@@ -409,8 +492,8 @@ def describe(args):
     pillars = [name for name, on in (("escoamento", stream), ("conexoes", args.dense),
                                      ("recorrente", args.recurrent)) if on]
     name = "+".join(pillars) if pillars else "transformer"
-    if getattr(args, "trunk", "padrao") == "resnet":
-        name = "resnet"
+    if getattr(args, "trunk", "padrao") in CONV_TRUNKS:
+        name = args.trunk
     if getattr(args, "stream_variant", "completo") != "completo":
         name += "+" + args.stream_variant
     if getattr(args, "attn_bias", "estatico") == "dinamico":
